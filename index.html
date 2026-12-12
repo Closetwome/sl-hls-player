@@ -1,56 +1,161 @@
+
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8" />
-  <title>Lecteur HLS Multi-Flux</title>
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: #000;
-      overflow: hidden;
-    }
-    video {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-  </style>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SL HLS Player</title>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+#message {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  color: white;
+  background: rgba(0,0,0,.8);
+  padding: 10px;
+  font-size: 13px;
+  z-index: 10;
+}
+
+#start {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  padding: 15px 25px;
+  font-size: 18px;
+  background: #222;
+  color: white;
+  border: 1px solid white;
+  border-radius: 6px;
+  z-index: 20;
+}
+</style>
 </head>
+
 <body>
-  <video id="video" autoplay playsinline></video>
-  <script>
-    // Préfixes extraits de la liste (1 à 198) ; la droite de l'image étant rognée,
-    // les identifiants complets non visibles sont complétés lorsque la correspondance est univoque.
-    const STREAMS = {
-      "1": "https://tvsen7.aynascope.net/hbo/index.m3u8",
-     
-    };
 
-    const params = new URLSearchParams(window.location.search);
-    const key = params.get("ch") || "1";
-    const streamUrl = STREAMS[key] || STREAMS["1"];
+<div id="message">Initialisation du lecteur...</div>
 
-    const video = document.getElementById("video");
+<video id="video" autoplay muted playsinline controls></video>
 
-    function playMedia() {
-      video.muted = false;
-      video.volume = 1.0;
-      video.play().catch(() => {});
-    }
+<button id="start" onclick="startPlayback()">
+ACTIVER LE SON / LIRE
+</button>
 
-    if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(streamUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, playMedia);
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = streamUrl;
-      video.addEventListener("loadedmetadata", playMedia);
-    }
-  </script>
+<script>
+
+// LISTE DES CHAINES
+const STREAMS = {
+  "1": "https://jmp2.uk/plu-63335b193583440007c859fb.m3u8"
+};
+
+// SELECTION DE LA CHAINE
+const params = new URLSearchParams(window.location.search);
+const key = params.get("ch") || "1";
+const streamUrl = STREAMS[key] || STREAMS["1"];
+
+const video = document.getElementById("video");
+const message = document.getElementById("message");
+const button = document.getElementById("start");
+
+let hls = null;
+
+function status(text) {
+  message.textContent = text;
+}
+
+function startPlayback() {
+  video.muted = false;
+  video.volume = 1;
+
+  video.play().then(() => {
+    button.style.display = "none";
+    status("Lecture en cours");
+  }).catch(error => {
+    status("Lecture refusée : " + error.message);
+  });
+}
+
+function initialize() {
+
+  if (!streamUrl.startsWith("https://")) {
+    status("ERREUR : flux HTTPS obligatoire.");
+    return;
+  }
+
+  if (typeof Hls === "undefined") {
+    status("ERREUR : impossible de charger HLS.js.");
+    return;
+  }
+
+  if (Hls.isSupported()) {
+
+    hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false
+    });
+
+    hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        status("ERREUR HLS : " + data.type + " / " + data.details);
+        hls.destroy();
+      }
+    });
+
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      status("Flux chargé. Cliquez pour activer le son.");
+      video.muted = true;
+
+      video.play().catch(() => {
+        status("Cliquez sur ACTIVER LE SON / LIRE.");
+        button.style.display = "block";
+      });
+    });
+
+    hls.attachMedia(video);
+    hls.loadSource(streamUrl);
+
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+
+    video.src = streamUrl;
+
+    video.addEventListener("loadedmetadata", () => {
+      status("Flux chargé. Cliquez pour activer le son.");
+    });
+
+    video.addEventListener("error", () => {
+      status("Erreur de lecture vidéo.");
+    });
+
+  } else {
+    status("ERREUR : HLS et Media Source ne sont pas disponibles.");
+  }
+}
+
+initialize();
+
+</script>
 </body>
 </html>
