@@ -1,280 +1,29 @@
 
 <!DOCTYPE html>
-<html lang="fr">
+<html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Second Life TV</title>
-
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js"></script>
-
 <style>
-html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    background: #000;
-    overflow: hidden;
-    font-family: Arial, sans-serif;
+html,body {
+  margin:0;
+  width:100%;
+  height:100%;
+  background:#000;
 }
-
-video {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    background: #000;
-}
-
-#message {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    padding: 10px;
-    color: white;
-    background: rgba(0,0,0,0.85);
-    font-size: 13px;
-    z-index: 10;
-    overflow-wrap: anywhere;
-}
-
-#start {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%,-50%);
-    padding: 15px 25px;
-    font-size: 17px;
-    background: #222;
-    color: white;
-    border: 1px solid white;
-    border-radius: 6px;
-    z-index: 20;
-}
-
-#retry {
-    position: absolute;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 10px 20px;
-    background: #333;
-    color: white;
-    border: 1px solid white;
-    z-index: 20;
-    display: none;
+#test {
+  width:100%;
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#174b27;
+  color:white;
+  font-family:Arial;
+  font-size:30px;
 }
 </style>
 </head>
-
 <body>
-
-<div id="message">Initialisation du lecteur...</div>
-
-<video id="video" autoplay muted playsinline controls></video>
-
-<button id="start">ACTIVER LE SON / LIRE</button>
-<button id="retry">REESSAYER</button>
-
-<script>
-
-// FLUX VIDEO
-const STREAMS = {
-    "1": "https://jmp2.uk/plu-65a9b20f0c7ff50008d3a3b6.m3u8"
-};
-
-const params = new URLSearchParams(location.search);
-const key = params.get("ch") || "1";
-const streamUrl = STREAMS[key] || STREAMS["1"];
-
-const video = document.getElementById("video");
-const message = document.getElementById("message");
-const button = document.getElementById("start");
-const retry = document.getElementById("retry");
-
-let hls = null;
-let manifestLoaded = false;
-let recovering = false;
-
-function status(text) {
-    message.textContent = text;
-}
-
-function startPlayback() {
-    video.muted = false;
-    video.volume = 1;
-
-    video.play().then(() => {
-        button.style.display = "none";
-        status("Lecture en cours");
-    }).catch(error => {
-        status("Lecture impossible : " + error.message);
-    });
-}
-
-button.addEventListener("click", startPlayback);
-
-function initialize() {
-
-    status("Chargement du flux vidéo...");
-
-    retry.style.display = "none";
-
-    if (hls) {
-        hls.destroy();
-        hls = null;
-    }
-
-    manifestLoaded = false;
-    recovering = false;
-
-    if (typeof Hls === "undefined") {
-        status("ERREUR : HLS.js non disponible.");
-        retry.style.display = "block";
-        return;
-    }
-
-    if (Hls.isSupported()) {
-
-        status("Initialisation HLS...");
-
-        hls = new Hls({
-
-            enableWorker: false,
-
-            lowLatencyMode: false,
-
-            backBufferLength: 30,
-
-            maxBufferLength: 20,
-
-            maxMaxBufferLength: 40,
-
-            manifestLoadingTimeOut: 20000,
-            manifestLoadingMaxRetry: 3,
-            manifestLoadingRetryDelay: 2000,
-
-            levelLoadingTimeOut: 20000,
-            fragLoadingTimeOut: 30000,
-
-            fragLoadingMaxRetry: 4,
-            fragLoadingRetryDelay: 2000
-
-        });
-
-        hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-            status("Connexion au flux...");
-        });
-
-        hls.on(Hls.Events.MANIFEST_LOADING, () => {
-            status("Chargement de la playlist vidéo...");
-        });
-
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-
-            manifestLoaded = true;
-
-            status("Flux détecté. Démarrage vidéo...");
-
-            video.muted = true;
-
-            video.play().then(() => {
-                status("Vidéo démarrée. Cliquez pour activer le son.");
-                button.style.display = "block";
-            }).catch(() => {
-                status("Cliquez sur ACTIVER LE SON / LIRE.");
-                button.style.display = "block";
-            });
-
-        });
-
-        hls.on(Hls.Events.ERROR, (event, data) => {
-
-            if (!data.fatal) {
-                return;
-            }
-
-            status(
-                "ERREUR : " + data.type +
-                " | " + data.details
-            );
-
-            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-
-                if (!recovering) {
-                    recovering = true;
-                    status("Erreur réseau. Nouvelle tentative...");
-                    hls.startLoad();
-                } else {
-                    status("Echec réseau : " + data.details);
-                    retry.style.display = "block";
-                }
-
-            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-
-                status("Erreur décodage vidéo. Récupération...");
-
-                hls.recoverMediaError();
-
-            } else {
-
-                status("Erreur HLS fatale : " + data.details);
-                retry.style.display = "block";
-
-            }
-
-        });
-
-        hls.attachMedia(video);
-
-        hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-            hls.loadSource(streamUrl);
-        });
-
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-
-        status("Essai de lecture HLS native...");
-
-        video.src = streamUrl;
-
-        video.addEventListener("loadedmetadata", () => {
-            status("Flux chargé. Démarrage...");
-            video.play().catch(() => {
-                button.style.display = "block";
-            });
-        }, {once:true});
-
-        video.addEventListener("error", () => {
-            status("Erreur de lecture native : " +
-                (video.error ? video.error.code : "inconnue"));
-            retry.style.display = "block";
-        }, {once:true});
-
-    } else {
-
-        status("ERREUR : Firestorm ne prend pas en charge Media Source Extensions.");
-        retry.style.display = "block";
-
-    }
-}
-
-retry.addEventListener("click", initialize);
-
-video.addEventListener("playing", () => {
-    status("Lecture vidéo active.");
-});
-
-video.addEventListener("waiting", () => {
-    status("Chargement du flux...");
-});
-
-video.addEventListener("stalled", () => {
-    status("Flux interrompu. Attente des données...");
-});
-
-initialize();
-
-</script>
+<div id="test">SECOND LIFE TEST OK</div>
 </body>
 </html>
