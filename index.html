@@ -1,29 +1,104 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="fr">
 <head>
-<meta charset="UTF-8">
-<style>
-html,body {
-  margin:0;
-  width:100%;
-  height:100%;
-  background:#000;
-}
-#test {
-  width:100%;
-  height:100%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  background:#174b27;
-  color:white;
-  font-family:Arial;
-  font-size:30px;
-}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SL HLS Player</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0d12;
+      color: #f3f4f6;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      padding: 8px 12px;
+      background: #141821;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #232938;
+    }
+    #status { color: #9ca3af; font-size: 12px; }
+    .player-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+  </style>
 </head>
 <body>
-<div id="test">SECOND LIFE TEST OK</div>
+  <header>
+    <strong id="title">Lecteur SL</strong>
+    <span id="status">Initialisation...</span>
+  </header>
+  <div class="player-wrap">
+    <video id="video" controls autoplay playsinline muted></video>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const streamUrl = params.get("url");
+    const title = params.get("title");
+    const video = document.getElementById("video");
+    const statusEl = document.getElementById("status");
+    const titleEl = document.getElementById("title");
+
+    if (title) titleEl.textContent = title;
+
+    function startPlayback(url) {
+      if (!url) {
+        statusEl.textContent = "Aucun paramètre ?url= fourni";
+        return;
+      }
+
+      if (window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          statusEl.textContent = "Flux prêt";
+          video.play().catch(() => {
+            statusEl.textContent = "Cliquez sur lecture";
+          });
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) {
+            statusEl.textContent = "Erreur flux : " + (data.details || "indisponible");
+          }
+        });
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = url;
+        video.addEventListener("loadedmetadata", () => {
+          statusEl.textContent = "Flux prêt";
+          video.play().catch(() => {
+            statusEl.textContent = "Cliquez sur lecture";
+          });
+        });
+        video.addEventListener("error", () => {
+          statusEl.textContent = "Erreur de lecture native";
+        });
+      } else {
+        statusEl.textContent = "HLS non supporté par ce navigateur";
+      }
+    }
+
+    startPlayback(streamUrl);
+  </script>
 </body>
 </html>
