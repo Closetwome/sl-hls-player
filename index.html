@@ -40,6 +40,12 @@
       object-fit: contain;
       background: #000;
     }
+    /* Masque les sous-titres natifs / WebVTT / CEA-608 */
+    video::cue {
+      display: none !important;
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
     #unmuteBtn {
       position: absolute;
       bottom: 56px;
@@ -78,6 +84,26 @@
     const unmuteBtn = document.getElementById("unmuteBtn");
 
     if (title) titleEl.textContent = title;
+
+    function disableAllSubtitles(hlsInstance) {
+      if (hlsInstance) {
+        hlsInstance.subtitleTrack = -1;
+        hlsInstance.subtitleDisplay = false;
+      }
+      if (video && video.textTracks) {
+        for (let i = 0; i < video.textTracks.length; i++) {
+          video.textTracks[i].mode = "disabled";
+        }
+      }
+    }
+
+    if (video && video.textTracks) {
+      video.textTracks.addEventListener("addtrack", (e) => {
+        if (e.track) {
+          e.track.mode = "disabled";
+        }
+      });
+    }
 
     function enableSound() {
       video.muted = false;
@@ -121,11 +147,19 @@
       }
 
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          subtitleDisplay: false
+        });
         hls.loadSource(url);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          disableAllSubtitles(hls);
           tryPlayWithSound();
+        });
+        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+          disableAllSubtitles(hls);
         });
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal) {
@@ -135,6 +169,7 @@
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = url;
         video.addEventListener("loadedmetadata", () => {
+          disableAllSubtitles(null);
           tryPlayWithSound();
         });
         video.addEventListener("error", () => {
